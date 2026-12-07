@@ -62,23 +62,29 @@ VectorChord build nhanh hơn HNSW khoảng 4,26 lần, với index lớn hơn 23
 
 ## Phần C: lọc theo chi nhánh và RLS
 
-Bảng Phần C (`results/branch.csv`):
+Đo 300 truy vấn trên 180.000 hàng với k=10 và ef=40. Cả 21 tổ hợp đều ghi 0 hàng sai chi nhánh. Mỗi ô dưới đây lần lượt ghi **fill / recall / p99 (ms)**. Số đầy đủ và cột plan nằm trong `results/branch.csv`.
 
-| chi nhánh (tỉ lệ) | chế độ | fill | recall | p99 (ms) | `foreign_rows` | `plan` |
-|---|---|---:|---:|---:|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+| Chế độ | Chi nhánh 1 (9,781%) | Chi nhánh 18 (1,036%) | Chi nhánh 95 (0,199%) |
+|---|---|---|---|
+| post-filter | 0.391 / 0.3713 / 6.564 | 0.043 / 0.0417 / 13.618 | 1.0 / 1.0 / 3.362 |
+| iterative-strict | 1.0 / 0.9093 / 6.934 | 1.0 / 0.8903 / 59.302 | 1.0 / 1.0 / 4.314 |
+| iterative-relaxed | 1.0 / 0.9167 / 4.964 | 1.0 / 0.9433 / 14.513 | 1.0 / 1.0 / 12.359 |
+| exact-btree | 1.0 / 1.0 / 38.841 | 1.0 / 1.0 / 7.746 | 1.0 / 1.0 / 5.291 |
+| rls | 0.391 / 0.3713 / 16.124 | 0.043 / 0.0417 / 46.224 | 1.0 / 1.0 / 48.801 |
+| rls-iterative | 1.0 / 0.9093 / 27.914 | 1.0 / 0.8903 / 74.957 | 1.0 / 1.0 / 23.942 |
+| qdrant | 1.0 / 1.0 / 10.685 | 1.0 / 1.0 / 7.777 | 1.0 / 1.0 / 15.643 |
 
-- **C1.** Fill kỳ vọng tính tay (`ef_search` × tỉ lệ chi nhánh) so với số đo, và vì sao kiểm thử "0 dòng lạ" chưa đủ: _(điền)_
-- **C2.** Đường planner chọn ở chi nhánh nhỏ nhất, chi phí exact-btree ở chi nhánh 10%, luật chọn đường theo kích thước chi nhánh: _(điền)_
-- **C3.** `iterative-strict` so với `iterative-relaxed`, và vì sao phải sắp xếp lại bên ngoài: _(điền)_
-- **C4.** Kết quả `leak` (`results/leak-*.json`):
+**C1.** Với giả định ứng viên HNSW phân bố như toàn bảng, fill ước tính bằng min(1, 40 × tỷ lệ chi nhánh / 10). Hai chi nhánh lớn hơn cho kỳ vọng 0,391 và 0,041, gần với post-filter thực đo 0,391 và 0,043. Ở chi nhánh 18, truy vấn chỉ trả trung bình 0,43 hàng dù yêu cầu 10. Kiểm tra cô lập cần đi cùng kiểm tra fill.
 
-| phép thử | số dòng thấy | dòng chi nhánh khác | ý nghĩa |
-|---|---:|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+**C2.** Ở chi nhánh 95, planner dùng btree bitmap + sort nên fill và recall đều bằng 1. Ước tính HNSW ở C1 không áp dụng cho đường này. Exact-btree cho p99 5,29 ms ở chi nhánh nhỏ nhất nhưng lên 38,84 ms ở chi nhánh lớn nhất. Nên đo theo số hàng thực sự khớp bộ lọc để chọn giữa exact trong chi nhánh và ANN có quét tiếp.
 
-  Cách sửa và kiểm thử CI cho từng đường lách trong bốn đường ở docs/GUIDE.md mục 2.4: _(điền)_
-- **C5.** Cơ chế bắt buộc filter `branch_id` cho Qdrant và cái giá của nó: _(điền)_
+**C3.** Ở chi nhánh 18, strict và relaxed đều lấp đầy top-10. Recall lần lượt là 0,8903 và 0,9433. Strict duy trì thứ tự khoảng cách khi quét. Relaxed cho phép lệch thứ tự trong lúc tìm ứng viên nên cần sắp lại theo khoảng cách ở truy vấn ngoài trước khi hiển thị. Mỗi p99 trong bảng dựa trên một lượt 300 truy vấn.
+
+**C4 (một phần).** Kiểm tra đọc bằng role analyst trên cùng một kết nối, lần lượt mở giao dịch mới với ngữ cảnh trống, chi nhánh 18, ngữ cảnh trống, chi nhánh 95. Số hàng nhìn thấy lần lượt là 0, 1.864, 0 và 358. Hai giao dịch có ngữ cảnh chỉ thấy đúng chi nhánh đã đặt. Trong CI cần kiểm tra ngữ cảnh được giải phóng khi trả kết nối, quyền thực thi của view và hàm theo người gọi, cùng quyền tối thiểu của tài khoản ứng dụng. Bộ tám phép thử chính thức chưa được thực hiện.
+
+**C5.** Nhãn plan của Qdrant do lab suy ra từ số điểm khớp và ngưỡng khoảng 2.560 vector. Chi nhánh 1 có 17.605 điểm, ứng với filtered HNSW. Chi nhánh 18 và 95 ở dưới ngưỡng, ứng với quét exact trên payload index. Cả ba đều đạt recall 1,0000 trong mẫu đo. Ứng dụng nên lấy branch_id từ danh tính đã xác thực, gắn điều kiện đó vào mọi truy vấn phía máy chủ và giới hạn truy cập trực tiếp tới Qdrant. Chi phí vận hành là phải quản lý và kiểm thử thêm lớp phân quyền này.
+
+**Cách chạy.** CSV do hàm cmd_branch của lab sinh, với sáu chế độ PostgreSQL và chế độ Qdrant chạy nối tiếp. Bước chuẩn bị chỉ bật và bắt buộc RLS, đặt policy branch_isolation và cấp quyền đọc cho analyst. Không tạo các đối tượng cố ý cấp quyền rộng trong bộ thử rò rỉ. Qdrant dùng kết nối gRPC loopback trực tiếp. Tệp CSV giữ nguyên từng byte từ đầu ra đo.
 
 ## Phần D: cuộc đua giờ cao điểm
 

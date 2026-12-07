@@ -1,0 +1,22 @@
+ts,mode,branch,share,target_share,k,ef,fill,recall,p50_ms,p99_ms,foreign_rows,plan
+2026-12-07 22:55:13,post-filter,1,0.0978,0.1,10,40,0.391,0.3713,2.545,6.564,0,HNSW index scan
+2026-12-07 22:55:15,iterative-strict,1,0.0978,0.1,10,40,1.0,0.9093,2.994,6.934,0,HNSW index scan
+2026-12-07 22:55:16,iterative-relaxed,1,0.0978,0.1,10,40,1.0,0.9167,3.159,4.964,0,HNSW index scan
+2026-12-07 22:55:22,exact-btree,1,0.0978,0.1,10,40,1.0,1.0,19.222,38.841,0,btree bitmap + sort
+2026-12-07 22:55:26,rls,1,0.0978,0.1,10,40,0.391,0.3713,10.286,16.124,0,HNSW index scan
+2026-12-07 22:55:29,rls-iterative,1,0.0978,0.1,10,40,1.0,0.9093,10.451,27.914,0,HNSW index scan
+2026-12-07 22:55:31,post-filter,18,0.0104,0.01,10,40,0.043,0.0417,2.745,13.618,0,HNSW index scan
+2026-12-07 22:55:34,iterative-strict,18,0.0104,0.01,10,40,1.0,0.8903,8.265,59.302,0,HNSW index scan
+2026-12-07 22:55:36,iterative-relaxed,18,0.0104,0.01,10,40,1.0,0.9433,7.989,14.513,0,HNSW index scan
+2026-12-07 22:55:38,exact-btree,18,0.0104,0.01,10,40,1.0,1.0,5.424,7.746,0,btree bitmap + sort
+2026-12-07 22:55:42,rls,18,0.0104,0.01,10,40,0.043,0.0417,9.211,46.224,0,HNSW index scan
+2026-12-07 22:55:48,rls-iterative,18,0.0104,0.01,10,40,1.0,0.8903,16.347,74.957,0,HNSW index scan
+2026-12-07 22:55:48,post-filter,95,0.002,0.002,10,40,1.0,1.0,2.58,3.362,0,btree bitmap + sort
+2026-12-07 22:55:49,iterative-strict,95,0.002,0.002,10,40,1.0,1.0,3.019,4.314,0,btree bitmap + sort
+2026-12-07 22:55:51,iterative-relaxed,95,0.002,0.002,10,40,1.0,1.0,3.138,12.359,0,btree bitmap + sort
+2026-12-07 22:55:52,exact-btree,95,0.002,0.002,10,40,1.0,1.0,2.898,5.291,0,btree bitmap + sort
+2026-12-07 22:55:57,rls,95,0.002,0.002,10,40,1.0,1.0,12.411,48.801,0,btree bitmap + sort
+2026-12-07 22:56:00,rls-iterative,95,0.002,0.002,10,40,1.0,1.0,10.544,23.942,0,btree bitmap + sort
+2026-12-07 22:57:17,qdrant,1,0.0978,0.1,10,40,1.0,1.0,7.171,10.685,0,"qdrant filtered HNSW: 17605 points match, full_scan_threshold ~2560 vectors"
+2026-12-07 22:57:19,qdrant,18,0.0104,0.01,10,40,1.0,1.0,5.012,7.777,0,"qdrant payload-index scan (exact): 1864 points match, full_scan_threshold ~2560 vectors"
+2026-12-07 22:57:21,qdrant,95,0.002,0.002,10,40,1.0,1.0,4.416,15.643,0,"qdrant payload-index scan (exact): 358 points match, full_scan_threshold ~2560 vectors"
