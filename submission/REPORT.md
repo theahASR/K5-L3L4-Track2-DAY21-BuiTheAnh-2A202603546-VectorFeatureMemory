@@ -1,25 +1,31 @@
 # Báo cáo Lab 21: tra giao dịch tương tự trong luồng phê duyệt thẻ
 
-Họ tên: _(điền)_ · MSSV: _(điền)_ · Mã học viên (`--team`): _(điền)_
+Họ tên: Bùi Thế Anh · MSSV: 2A202603546 · Mã race: 2A202603546. Thông tin lấy theo tên repo.
 
-Máy đo: CPU _(điền)_, số lõi _(điền)_, RAM _(điền)_, hệ điều hành _(điền)_, compose dùng (`compose.yaml` hay thêm `compose.small.yaml`): _(điền)_
+Máy đo: Intel Core i5-8265U, 8 CPU logic, Windows 11, `compose.yaml`. Windows báo 15,78 GiB RAM vật lý khả dụng cho hệ điều hành. Mỗi container có giới hạn riêng theo Compose.
 
 Quy ước: mọi con số phải có trong `results/`. Ghi đường dẫn tệp và dòng (hoặc tham số) sau mỗi số. 3–5 trang, memo Phần E tối đa 1 trang.
 
 ## Phần A: ngân sách SLO
 
-**A1.** Bảng chia ngân sách 100 ms:
+**A1.** Đề xuất phân bổ ngân sách 100 ms, đây là giả định thiết kế.
 
-| Bước trong luồng phê duyệt | Ước lượng (ms) | Lý do |
-|---|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ |
-| Tra vector | ≤ 25 (p99) | _(điền)_ |
+| Thành phần | Ngân sách ms |
+|---|---:|
+| Mạng và gateway | 15 |
+| Đọc và chuẩn hóa feature | 15 |
+| Tra vector | 25 |
+| Rule engine và model | 20 |
+| Ghi quyết định, audit | 10 |
+| Dự phòng | 15 |
 
-Vì sao SLO đặt trên p99 chứ không phải trung bình: _(điền)_
+p99 phản ánh nhóm truy vấn chậm ảnh hưởng trải nghiệm phê duyệt. Trung bình có thể thấp dù một số khách phải chờ lâu. Tổng các p99 thành phần không bằng p99 toàn luồng, nên cần đo end-to-end để kiểm chứng ngân sách.
 
-**A2.** p50 và p99 của exact search trên PaySim (`results/fraud.csv`, dòng `index=none`): _(điền)_. Có cần ANN ở quy mô này không, và từ quy mô nào thì bắt buộc: _(điền)_
+**A2.** Exact có p50 29,282 ms và p99 76,275 ms trên bộ nhớ 70.119 dòng, vượt ngân sách 25 ms ngay ở quy mô này (fraud.csv, index=none). Nếu giả định chi phí tăng tuyến tính theo số dòng, ngưỡng ước lượng là 70.119 × 25 / 76,275 ≈ 22.982 dòng. Đây là ngoại suy thô, cần đo lại theo tải và bộ nhớ máy.
 
-**A3.** Đầu gối trong `results/ramp.csv` và `results/ramp.png`: _(điền)_. Kiểm `L=X*R` so với `conc`: _(điền)_. Số replica cho 2 000 TPS giờ cao điểm, kèm cách tính: _(điền)_
+**A3.** Lượt ramp từ 19:30:53 đến 19:32:15 cho các hàng không lỗi ở 1, 2, 4, 8 client. QPS lần lượt 323,4; 635,8; 898,7; 951,2. L=X×R lần lượt xấp xỉ 1, 2, 4, 8. Từ 4 lên 8 client, thông lượng tăng khoảng 5,8%, p99 tăng từ 12,24 lên 24,09 ms, cho thấy vùng bắt đầu bão hòa. Các hàng 16–64 client cùng lượt có lỗi khởi động nên cần đo lại để định vị đầu gối đầy đủ.
+
+Với công suất quan sát 951,2 QPS ở 8 client, cận dưới cho 2.000 TPS là ceil(2.000/951,2)=3 replica, giả định phân tải đều và các replica độc lập. Chọn mức 4 client để có khoảng cách với SLO cũng cho ceil(2.000/898,7)=3 replica. Đây là phép tính từ tải đọc Cohere. Lượt churn ở D cho thấy cần kiểm tra lại khi có ghi/xóa đồng thời.
 
 ## Phần B: index và đánh đổi
 
@@ -80,7 +86,25 @@ VectorChord build nhanh hơn HNSW khoảng 4,26 lần, với index lớn hơn 23
 
 **C3.** Ở chi nhánh 18, strict và relaxed đều lấp đầy top-10. Recall lần lượt là 0,8903 và 0,9433. Strict duy trì thứ tự khoảng cách khi quét. Relaxed cho phép lệch thứ tự trong lúc tìm ứng viên nên cần sắp lại theo khoảng cách ở truy vấn ngoài trước khi hiển thị. Mỗi p99 trong bảng dựa trên một lượt 300 truy vấn.
 
-**C4 (một phần).** Kiểm tra đọc bằng role analyst trên cùng một kết nối, lần lượt mở giao dịch mới với ngữ cảnh trống, chi nhánh 18, ngữ cảnh trống, chi nhánh 95. Số hàng nhìn thấy lần lượt là 0, 1.864, 0 và 358. Hai giao dịch có ngữ cảnh chỉ thấy đúng chi nhánh đã đặt. Trong CI cần kiểm tra ngữ cảnh được giải phóng khi trả kết nối, quyền thực thi của view và hàm theo người gọi, cùng quyền tối thiểu của tài khoản ứng dụng. Bộ tám phép thử chính thức chưa được thực hiện.
+**C4.** Cả tám phép thử khớp hành vi dự kiến trong `results/leak-20261207-233748.json`. Bốn trường hợp trả dữ liệu ngoài chi nhánh.
+
+| Trường hợp | Số hàng thấy | Hàng ngoài chi nhánh |
+|---|---:|---:|
+| Analyst, có chi nhánh | 1864 | 0 |
+| Analyst, thiếu ngữ cảnh | 0 | 0 |
+| Kết nối dùng lại, ngữ cảnh cũ | 17605 | 17605 |
+| View chạy theo quyền chủ sở hữu | 180000 | 178136 |
+| View theo quyền người gọi | 1864 | 0 |
+| Hàm top-k theo quyền chủ sở hữu | 10 | 8 |
+| Hàm top-k theo quyền người gọi | 2 | 0 |
+| Role ETL đặc quyền | 180000 | 178136 |
+
+Kiểm soát và tiêu chí CI đề xuất:
+
+- Giới hạn ngữ cảnh chi nhánh trong từng giao dịch. Trên kết nối dùng lại, yêu cầu thiếu ngữ cảnh phải trả 0 hàng.
+- Với view ứng dụng, dùng quyền người gọi. CI kiểm tra role ứng dụng chỉ đọc được hàng thuộc chi nhánh của yêu cầu.
+- Với hàm tra cứu, dùng quyền người gọi và kiểm tra mọi hàng trong top-k thuộc chi nhánh hiện tại. Theo dõi fill riêng vì hàng hợp lệ vẫn có thể thiếu.
+- Tách tài khoản ETL khỏi ứng dụng. CI đối chiếu quyền trực tiếp và quyền kế thừa với danh sách đặc quyền đã duyệt.
 
 **C5.** Nhãn plan của Qdrant do lab suy ra từ số điểm khớp và ngưỡng khoảng 2.560 vector. Chi nhánh 1 có 17.605 điểm, ứng với filtered HNSW. Chi nhánh 18 và 95 ở dưới ngưỡng, ứng với quét exact trên payload index. Cả ba đều đạt recall 1,0000 trong mẫu đo. Ứng dụng nên lấy branch_id từ danh tính đã xác thực, gắn điều kiện đó vào mọi truy vấn phía máy chủ và giới hạn truy cập trực tiếp tới Qdrant. Chi phí vận hành là phải quản lý và kiểm thử thêm lớp phân quyền này.
 
@@ -88,28 +112,37 @@ VectorChord build nhanh hơn HNSW khoảng 4,26 lần, với index lớn hơn 23
 
 ## Phần D: cuộc đua giờ cao điểm
 
-Dòng leaderboard tốt nhất (`results/leaderboard.csv`) và `results/race-*.json` tương ứng: _(điền)_
+**Kết quả dượt CP4.** Mỗi lượt dùng 16 client trong 60 s với mục tiêu 50 insert/s và xóa 4 khách/s. Write ratio là giá trị nhỏ hơn giữa tỷ lệ insert và tỷ lệ xóa hoàn thành.
 
-`insert_lag_p99_s`: _(điền)_ · `erasure_lag_p99_s`: _(điền)_ · `write_ratio`: _(điền)_
+| Engine và tham số | QPS | p99 (ms) | Recall sống | Insert lag p99 (s) | Erasure lag p99 (s) | Write ratio | Ghost | Lỗi |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| VectorChord, probes=10 | 736,0 | 68,00 | 0,9033 | 1,124 | 0,948 | 99,58% | 0 | 16 |
+| HNSW, ef_search=20 | 257,7 | 188,16 | 0,9034 | 64,262 | 64,129 | 58,03% | 0 | 16 |
+| Qdrant int8, ef=32 | 190,6 | 350,87 | 0,9085 | 15,008 | 15,036 | 99,58% | 0 | 16 |
 
-Năm câu giải thích, mỗi câu dẫn số đo Phần A–C:
-1. _(điền)_
-2. _(điền)_
-3. _(điền)_
-4. _(điền)_
-5. _(điền)_
+VectorChord đạt 4/6 điều kiện, Qdrant đạt 3/6 và HNSW đạt 2/6. Cả ba lượt đều ghi nhận client sẵn sàng muộn. Qdrant ghi được 2.990/3.000 hàng và hoàn tất 239/240 yêu cầu xóa, nhưng insert lag p99 đạt 15,008 s so với giới hạn 2 s. Ngay cả cửa sổ từ giây 35 đến 40 cũng có p99 truy vấn 127,72 ms. Số đo vì vậy chưa cho thấy xử lý riêng việc khởi động client sẽ đưa p99 xuống 25 ms.
 
-## Phần E: memo kiến trúc cho hội đồng rủi ro (tối đa 1 trang)
+Nguồn số đo là `results/churn-pg-vchordrq-20261207-230217.json`, `results/churn-pg-hnsw-20261208-005724.json` và `results/churn-qd-int8-20261208-011459.json`.
 
-Lựa chọn (pgvector trong Postgres sẵn có / Qdrant tách riêng / kết hợp): _(điền)_
+**Lượt chính thức.** Mã `2A202603546`, `pg-vchordrq` build mặc định, `probes=10`. Lượt đo đạt 438,0 QPS, recall sống 0,9061, 0 ghost và write ratio 98,3% theo số làm tròn của leaderboard. p99 truy vấn 111,43 ms, insert lag p99 6,665 s và 16 lỗi client khởi động muộn khiến lượt đo trượt 3/6 điều kiện. Erasure lag p99 là 6,680 s. Điểm trên máy đo là 0. Cấu hình nộp khớp dòng leaderboard. Đã dùng 1/3 lượt. Nguồn là `results/leaderboard.csv` và `results/race-2A202603546-pg-vchordrq-20261208-012841.json`.
 
-1. **Số đo** (p99, QPS tại recall ≥ 0,90, catch@1% ở cấu hình chọn, fill ở chi nhánh 1%): _(điền)_
-2. **Cô lập chi nhánh** (cơ chế, đường rò đã kiểm thử, rủi ro còn lại): _(điền)_
-3. **Dữ liệu nhạy cảm và quyền xoá** (dẫn đúng điều, khoản; cơ chế xoá theo `customer_id`; `erasure_lag_p99_s` so với thời hạn; VACUUM và optimizer; khi nào được giữ lại hồ sơ và vector nằm ở đâu): _(điền)_
-4. **Vận hành theo TT 09/2020** (cấp độ hệ thống, loại thông tin và mã hoá khi lưu, sao lưu và khôi phục, log, tài khoản dịch vụ; thêm một hệ thống thì phải làm thêm gì): _(điền)_
-5. **Rollback** (cách quay lại và thời gian): _(điền)_
-6. **Giới hạn của bằng chứng**: _(điền)_
+**Cơ sở lựa chọn cấu hình.**
+1. Ramp ở A cho p99 24,09 ms tại 8 client, nên tải 16 client cần đánh giá thêm.
+2. Sweep ở B cho VectorChord probes=10 đạt recall 0,9028, nhưng còn lỗi load generator.
+3. Đồ thị HNSW thưa ở B3 làm catch biến động giữa các lần build, nên cần theo dõi cả catch và recall.
+4. Exact-btree ở chi nhánh 1% đạt fill=1 và p99 7,746 ms trong C, gợi ý chọn đường truy vấn theo số hàng khớp.
+5. Các trường hợp rò rỉ ở C4 cho thấy SLO hiệu năng phải đi cùng kiểm soát quyền.
 
-## Ghi chú dùng AI
+## Phần E: memo kiến trúc cho hội đồng rủi ro
 
-Công cụ đã dùng, dùng vào việc gì, phần nào bạn tự kiểm lại bằng số đo: _(điền)_
+**Đề xuất thử nghiệm.** Tiếp tục với PostgreSQL và pgvector/VectorChord để tận dụng phân quyền và vận hành cơ sở dữ liệu hiện có. VectorChord `probes=10` đạt 438 QPS, recall sống 0,9061 và p99 111,43 ms ở lượt chính thức. Kết quả vượt ngân sách 25 ms nên chưa đủ để đưa tra vector vào đường phê duyệt bắt buộc. Trên PaySim, IVFFlat `probes=32` có catch@1%=0,8915 và p99 18,231 ms ở một client. Cần kiểm định nghiệp vụ riêng vì hai phép đo dùng hai bộ dữ liệu khác nhau.
+
+**Cô lập.** Dùng role ứng dụng quyền tối thiểu, policy chi nhánh và ngữ cảnh theo từng giao dịch. Chọn exact theo chi nhánh nhỏ hoặc iterative scan khi phù hợp. RLS thường ở chi nhánh 1% chỉ đạt fill=0,043 trong C. Kiểm thử CI cần bao phủ tái sử dụng kết nối, view, hàm và tài khoản ETL. Qdrant là phương án tiếp tục đánh giá nếu lớp API có cơ chế bắt buộc lọc chi nhánh.
+
+**Xóa và lưu trữ.** Duy trì lineage customer_id đến mọi vector, xóa mọi hàng của khách, kiểm tra ghost và đồng bộ các bản sao. VectorChord có erasure lag p99 0,948 s và 0 ghost trong lượt dượt. VACUUM/optimizer thu hồi dung lượng, còn vòng đời backup và khả năng khôi phục dữ liệu cần quy trình riêng. Giả định thiết kế thận trọng là coi vector có liên kết customer_id là dữ liệu cần bảo vệ. Trường hợp giữ hồ sơ bắt buộc phải được bộ phận tuân thủ xác nhận và cách ly khỏi mục đích tra cứu đã hết hạn.
+
+**Căn cứ về dữ liệu và quyền xóa.** Lịch sử giao dịch ngân hàng thuộc nhóm dữ liệu cá nhân nhạy cảm theo điểm k khoản 1 Điều 4 Nghị định 356/2025/NĐ-CP. Với vector còn liên kết được với khách hàng, đề xuất áp dụng kiểm soát tương ứng. Khoản 1–3 và 5 Điều 14 Luật 91/2025/QH15 quy định trường hợp xóa, ngoại lệ dẫn chiếu Điều 19, yêu cầu xóa an toàn và thông báo khi có lý do chính đáng khiến việc xóa không thể thực hiện. Khoản 4 Điều 5 Nghị định 356 quy định phản hồi trong 2 ngày làm việc và thực hiện trong 20 ngày, hoặc 30 ngày nếu cần bên xử lý hoặc bên thứ ba thực hiện. Độ trễ xóa trong benchmark chỉ đo bước kỹ thuật. [Luật 91/2025/QH15](https://chinhphu.vn/?docid=214590&pageid=27160&typegroupid=3) · [Nghị định 356/2025/NĐ-CP](https://chinhphu.vn/?docid=216387&pageid=27160)
+
+**Vận hành và rollback.** Dùng cấp độ 3 làm giả định thiết kế nếu luồng phục vụ khách hàng phải chạy 24/7 và không chấp nhận ngừng ngoài kế hoạch (điểm c khoản 4 Điều 5 TT 09/2020/TT-NHNN). Cấp độ thực tế cần được phê duyệt theo phạm vi và quy mô hệ thống. Mã hóa khi truyền và khi lưu theo phân loại đã duyệt, phân quyền tài khoản dịch vụ, tập trung nhật ký và thử khôi phục bản sao. Nếu tách Qdrant, đưa cả hai hệ thống vào quy trình phân quyền, nhật ký, sao lưu và kiểm thử thay đổi. Khi chất lượng giảm, chuyển tính năng sang chế độ giám sát hoặc quay về phiên bản truy vấn đã kiểm thử. Thời gian phục hồi chưa được đo. Cơ sở dữ liệu quốc gia ghi nhận TT 09 hết hiệu lực một phần. Khoản 6 Điều 22 TT 50/2024/TT-NHNN bãi bỏ Điều 25. [TT 09/2020/TT-NHNN](https://vbpl.moj.gov.vn/nganhangnhanuoc/Pages/vbpq-van-ban-goc.aspx?ItemID=144532) · [TT 50/2024/TT-NHNN](https://vbpl.moj.gov.vn/nganhangnhanuoc/Pages/vbpq-toanvan.aspx?ItemID=171687)
+
+**Giới hạn.** PaySim là mô phỏng, Cohere là proxy độ khó. Dữ liệu nhỏ có thể nằm trong RAM. Closed loop và client khởi động muộn làm hạn chế diễn giải đuôi độ trễ. CPU/RAM container thiếu ở một số lượt. Cần phép đo không lỗi, dữ liệu nghiệp vụ được phê duyệt và kiểm thử tải open loop trước triển khai.
